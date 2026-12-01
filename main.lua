@@ -592,12 +592,40 @@ end
 -- ---------------------------------------------------------------- client
 function client.init() SqView.init() end
 -- the host respawns soldiers (the panel behind the pause menu's button, below): one by id, or all of them (no id) -
--- a dead one brought back at the camp, a living one put back there
+-- in front of the host (the user, 2026-12-01: "I want spawn to teleport the villager in front of the host, not
+-- home"): a dead one brought back there, a living one put there. 2.5 m ahead of where the host looks (level), the
+-- nearest ground they can stand on; several at once side by side, 1.2 m apart, further rows behind
+local function hostSpots(p)
+	local t = GetPlayerTransform(p)
+	local f = TransformToParentVec(t, Vec(0, 0, -1))
+	f = Vec(f[1], 0, f[3])
+	f = VecLength(f) > 0.05 and VecNormalize(f) or Vec(0, 0, -1)
+	local side = Vec(-f[3], 0, f[1])
+	local n = 0
+	return function()
+		n = n + 1
+		local col = (n - 1) % 4
+		local k = math.floor((col + 1) / 2) * ((col % 2 == 1) and 1 or -1)
+		local want = VecAdd(t.pos, VecAdd(VecScale(f, 2.5 + math.floor((n - 1) / 4) * 1.3), VecScale(side, k * 1.2)))
+		for _, q in ipairs({want, VecAdd(t.pos, VecScale(f, 1.5)), t.pos}) do
+			local ok, g = SqNav.walkable(q)
+			if ok and g and math.abs(g[2] - t.pos[2]) < 2.5 then return g end
+		end
+		return VecCopy(t.pos)
+	end
+end
+
 function server.sqRevive(p, id)
 	if not IsPlayerValid(p) or not IsPlayerHost(p) or not SQ.started then return end
+	local spot = hostSpots(p)
+	local hp = GetPlayerTransform(p).pos
 	for _, V in ipairs(SQ.all) do
 		if id == nil or V.id == id then
-			if not V.alive then pcall(SqBrain.revive, V) else pcall(SqBrain.recall, V) end
+			local at = spot()
+			if not V.alive then pcall(SqBrain.revive, V, at) else pcall(SqBrain.recall, V, at) end
+			-- (facing the host)
+			local d = Vec(hp[1] - at[1], 0, hp[3] - at[3])
+			if VecLength(d) > 0.2 then SqNav.warp(V.w, at, VecNormalize(d)) end
 		end
 	end
 end
@@ -615,8 +643,8 @@ function server.sqStrip(p, id, x, y, z)
 end
 
 -- the host's respawn panel (the user, 2026-12-01: "Each member should be spawnable"): the pause menu's one button
--- opens a list of the soldiers on the map, each with its own button - "Bring back" for a dead one, "Move to camp"
--- for a living one - and one for everybody. Only on the host's machine.
+-- opens a list of the soldiers on the map, each with its own button - "Bring back" for a dead one, "Bring here"
+-- for a living one, both to in front of the host - and one for everybody. Only on the host's machine.
 local panelOpen = false
 local function reviveButton()
 	local sq = shared.sq
@@ -666,7 +694,7 @@ local function revivePanel()
 		UiFont("bold.ttf", 20)
 		UiColor(1, 1, 1, 1)
 		UiButtonImageBox("ui/common/box-outline-6.png", 6, 6, 1, 1, 1, 0.8)
-		if UiTextButton(dead and "Bring back" or "Move to camp", 170, 36) then ServerCall("server.sqRevive", me, e.id) end
+		if UiTextButton(dead and "Bring back" or "Bring here", 170, 36) then ServerCall("server.sqRevive", me, e.id) end
 		UiPop()
 		UiTranslate(0, rowH)
 	end

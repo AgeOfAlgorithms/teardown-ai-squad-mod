@@ -2146,9 +2146,9 @@ end
 -- a living soldier is just put back there (the user, 2026-12-01: "if a soldier is alive, spawning a soldier should
 -- teleport him/her to the spawning spot"): where they are, nothing else - health, orders and memories stay; what they
 -- were walking to, fighting or bandaging is dropped (it was where they came from)
-function SqBrain.recall(V)
+function SqBrain.recall(V, at)
 	if not V.alive then return false end
-	local at = SqBrain.spawnSpot(V)
+	at = at or SqBrain.spawnSpot(V)
 	if V.conv then pcall(SqBrain.leaveConv, V) end
 	V.fight, V.engage, V.aimAt, V.override, V.planKey, V.tending, V.tendAt, V.followGoal = nil, nil, nil, nil, nil, nil, nil, nil
 	if V.lie then V.lie = nil; if not V.downed then V.posture = "stand"; V.asleep = false end end
@@ -2158,9 +2158,10 @@ function SqBrain.recall(V)
 	return true
 end
 
-function SqBrain.revive(V)
+function SqBrain.revive(V, where)
 	if V.alive then return false end
 	local at, camp = SqBrain.spawnSpot(V)
+	if where then at, camp = where, nil end                   -- (in front of the host: not "back at the camp")
 	V.alive, V.hp, V.downed, V.bleed, V.asleep, V.lie, V.carried = true, 100, false, nil, false, nil, nil
 	V.diedT, V.goneT, V.stripped, V.dropped = nil, nil, nil, nil
 	V.fight, V.engage, V.aimAt, V.order, V.override, V.planKey, V.tending, V.tendAt, V.conv, V.engaged = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
@@ -2169,6 +2170,7 @@ function SqBrain.revive(V)
 	SqNav.warp(V.w, at)
 	if SqCombat and SqCombat.arm then local n = V.shotN; SqCombat.arm(V); V.shotN = n or 0 end   -- (the clients count shots up)
 	local place = (camp and camp.name) or "the squad"
+	V.faceTo = nil
 	local mem = "I thought I had died. A doctor saved me, by some miracle, and I am back with the squad"
 	if SqMemory and SqMemory.add then pcall(SqMemory.add, V.id, {text = mem, who = {}, importance = 9, kind = "event"}) end
 	V.personaDirty = true
