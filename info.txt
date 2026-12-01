@@ -1,0 +1,6 @@
+name = AI Squad (Alpha)
+author = AgeOfAlgorithms
+description = ONLY WORKS WITH KOETAMA (the free app that runs the AI) and the Proximity Comms mod. A squad of AI soldiers on any map: they patrol, camp, joke, take and give orders, protect civilians (the AI Villagers) and fight the creatures of other mods with their own weapons.
+tags = Gameplay
+version = 2
+preview = preview_td.jpg
