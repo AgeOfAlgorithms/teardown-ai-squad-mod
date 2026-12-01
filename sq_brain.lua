@@ -2131,8 +2131,8 @@ end
 -- new npc should be injected with a memory that they thought they had died but was miraculously saved by a doctor
 -- before returning to the map". The same person, whole and armed again, at the camp (the body on every machine is
 -- that soldier's own character: it gets up there); they and the others remember.
-function SqBrain.revive(V)
-	if V.alive then return false end
+-- where the host's respawn puts a soldier: their own spot at the camp -> the place, the camp
+function SqBrain.spawnSpot(V)
 	local at = VecCopy(V.w.pos)
 	local camp = SqPlaces.home and SqPlaces.home()
 	if camp and camp.pos then
@@ -2140,6 +2140,27 @@ function SqBrain.revive(V)
 		if not (ok and g) then ok, g = SqNav.walkable(camp.pos) end
 		if ok and g then at = g end
 	end
+	return at, camp
+end
+
+-- a living soldier is just put back there (the user, 2026-12-01: "if a soldier is alive, spawning a soldier should
+-- teleport him/her to the spawning spot"): where they are, nothing else - health, orders and memories stay; what they
+-- were walking to, fighting or bandaging is dropped (it was where they came from)
+function SqBrain.recall(V)
+	if not V.alive then return false end
+	local at = SqBrain.spawnSpot(V)
+	if V.conv then pcall(SqBrain.leaveConv, V) end
+	V.fight, V.engage, V.aimAt, V.override, V.planKey, V.tending, V.tendAt, V.followGoal = nil, nil, nil, nil, nil, nil, nil, nil
+	if V.lie then V.lie = nil; if not V.downed then V.posture = "stand"; V.asleep = false end end
+	V.carried = nil
+	SqNav.stop(V.w)
+	SqNav.warp(V.w, at)
+	return true
+end
+
+function SqBrain.revive(V)
+	if V.alive then return false end
+	local at, camp = SqBrain.spawnSpot(V)
 	V.alive, V.hp, V.downed, V.bleed, V.asleep, V.lie, V.carried = true, 100, false, nil, false, nil, nil
 	V.diedT, V.goneT, V.stripped, V.dropped = nil, nil, nil, nil
 	V.fight, V.engage, V.aimAt, V.order, V.override, V.planKey, V.tending, V.tendAt, V.conv, V.engaged = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil

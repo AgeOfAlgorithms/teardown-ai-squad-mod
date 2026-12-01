@@ -591,11 +591,14 @@ end
 
 -- ---------------------------------------------------------------- client
 function client.init() SqView.init() end
--- the host brings the dead back (the pause menu's button, below): every dead soldier, at the camp
-function server.sqRevive(p)
+-- the host respawns soldiers (the panel behind the pause menu's button, below): one by id, or all of them (no id) -
+-- a dead one brought back at the camp, a living one put back there
+function server.sqRevive(p, id)
 	if not IsPlayerValid(p) or not IsPlayerHost(p) or not SQ.started then return end
 	for _, V in ipairs(SQ.all) do
-		if not V.alive then pcall(SqBrain.revive, V) end
+		if id == nil or V.id == id then
+			if not V.alive then pcall(SqBrain.revive, V) else pcall(SqBrain.recall, V) end
+		end
 	end
 end
 
@@ -611,16 +614,76 @@ function server.sqStrip(p, id, x, y, z)
 	end
 end
 
+-- the host's respawn panel (the user, 2026-12-01: "Each member should be spawnable"): the pause menu's one button
+-- opens a list of the soldiers on the map, each with its own button - "Bring back" for a dead one, "Move to camp"
+-- for a living one - and one for everybody. Only on the host's machine.
+local panelOpen = false
 local function reviveButton()
-	-- (one pause menu button per script; only the host's, only while someone is dead)
 	local sq = shared.sq
-	if not sq or not sq.d or not IsPlayerHost(GetLocalPlayer()) then return end
+	if not sq or not sq.d or #sq.d == 0 or not IsPlayerHost(GetLocalPlayer()) then panelOpen = false; return end
 	local n = 0
 	for _, e in ipairs(sq.d) do if e.post == "dead" then n = n + 1 end end
-	if n > 0 and PauseMenuButton("AI Squad: bring back the dead (" .. n .. ")") then ServerCall("server.sqRevive", GetLocalPlayer()) end
+	if PauseMenuButton(n > 0 and ("AI Squad: respawn (" .. n .. " dead)") or "AI Squad: respawn") then
+		panelOpen = true
+		pcall(SetPaused, false)
+	end
+	if SQ_TEST and SQ_TEST.panel ~= nil then panelOpen = SQ_TEST.panel end      -- (TEST copies show it without a click)
+	if panelOpen and (InputPressed("pause") or InputPressed("menu_cancel")) then panelOpen = false end
+end
+
+local function revivePanel()
+	local sq = shared.sq
+	if not panelOpen or not sq or not sq.d then return end
+	local me = GetLocalPlayer()
+	local rowH, w = 46, 620
+	local h = 150 + #sq.d * rowH
+	UiMakeInteractive()
+	UiPush()
+	UiTranslate(UiCenter(), UiMiddle())
+	UiAlign("center middle")
+	UiColor(0.05, 0.06, 0.07, 0.92)
+	UiRect(w, h)
+	UiTranslate(0, -h / 2 + 34)
+	UiColor(1, 1, 1, 1)
+	UiFont("bold.ttf", 30)
+	UiText("AI Squad: respawn")
+	UiTranslate(0, 44)
+	for _, e in ipairs(sq.d) do
+		local dead = e.post == "dead"
+		UiPush()
+		UiTranslate(-w / 2 + 28, 0)
+		UiAlign("left middle")
+		UiFont("bold.ttf", 22)
+		UiColor(1, 1, 1, 1)
+		UiText((e.rank and (e.rank .. " ") or "") .. (e.name or e.id))
+		UiTranslate(210, 0)
+		UiFont("regular.ttf", 20)
+		if dead then UiColor(1, 0.45, 0.4, 1); UiText("dead")
+		elseif e.down then UiColor(1, 0.75, 0.35, 1); UiText("down, " .. (e.hp or 0) .. "%")
+		else UiColor(0.75, 0.95, 0.72, 1); UiText("alive, " .. (e.hp or 0) .. "%") end
+		UiTranslate(w - 28 * 2 - 210, 0)
+		UiAlign("right middle")
+		UiFont("bold.ttf", 20)
+		UiColor(1, 1, 1, 1)
+		UiButtonImageBox("ui/common/box-outline-6.png", 6, 6, 1, 1, 1, 0.8)
+		if UiTextButton(dead and "Bring back" or "Move to camp", 170, 36) then ServerCall("server.sqRevive", me, e.id) end
+		UiPop()
+		UiTranslate(0, rowH)
+	end
+	UiTranslate(0, 14)
+	UiFont("bold.ttf", 20)
+	UiColor(1, 1, 1, 1)
+	UiButtonImageBox("ui/common/box-outline-6.png", 6, 6, 1, 1, 1, 0.8)
+	UiPush()
+	UiTranslate(-100, 0)
+	if UiTextButton("Everyone", 170, 36) then ServerCall("server.sqRevive", me) end
+	UiTranslate(200, 0)
+	if UiTextButton("Close", 170, 36) then panelOpen = false end
+	UiPop()
+	UiPop()
 end
 
 function client.tick(dt) SqView.tick(dt); SqView.stripTick(); reviveButton(); if SQ_TEST and SQ_TEST.clientTick then SQ_TEST.clientTick(dt) end end
 function client.postUpdate(dt) SqView.postUpdate(dt) end
 function client.render(dt) SqView.render(dt) end
-function client.draw() SqView.draw(); if SQ_TEST and SQ_TEST.clientDraw then SQ_TEST.clientDraw() end end
+function client.draw() SqView.draw(); revivePanel(); if SQ_TEST and SQ_TEST.clientDraw then SQ_TEST.clientDraw() end end
